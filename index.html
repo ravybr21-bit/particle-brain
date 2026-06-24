@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Particle Brain — Live Memory</title>
+<style>
+  html, body { margin:0; padding:0; overflow:hidden; background:#050000; height:100%; touch-action:none; }
+  canvas { display:block; }
+  * { -webkit-tap-highlight-color: transparent; box-sizing:border-box; }
+
+  #hint {
+    position:fixed; bottom:14px; left:50%; transform:translateX(-50%);
+    color:rgba(255,200,200,0.5); font-family: -apple-system, Segoe UI, sans-serif;
+    font-size:12px; letter-spacing:0.3px; pointer-events:none; text-align:center;
+    text-shadow:0 0 8px rgba(255,40,40,0.5); max-width:92vw;
+  }
+  #title {
+    position:fixed; top:16px; left:50%; transform:translateX(-50%);
+    color:#ffd9d9; font-family: -apple-system, Segoe UI, sans-serif;
+    font-size:13px; letter-spacing:3px; text-transform:uppercase; opacity:0.7;
+    pointer-events:none;
+  }
+  #hint b { color:#ffaa5c; }
+
+  #flash { position:fixed; inset:0; background:#fff2e0; opacity:0; pointer-events:none; z-index:30; }
+
+  #bootSeq {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    color:#ff7a3c; font-family:Consolas,monospace; font-size:13px; letter-spacing:1px;
+    text-shadow:0 0 10px rgba(255,90,40,0.8); pointer-events:none; white-space:pre;
+    opacity:1; transition:opacity 1s ease; z-index:40; text-align:left;
+  }
+
+  #exportBtn {
+    position:fixed; top:16px; right:16px; z-index:11;
+    background:rgba(40,4,4,0.85); border:1px solid rgba(255,140,80,0.4);
+    color:#ffb88a; font-family:Consolas,monospace; font-size:10.5px; letter-spacing:1.5px;
+    padding:9px 12px; border-radius:5px; cursor:pointer;
+  }
+  #exportBtn:active, #exportBtn:hover { background:rgba(255,90,40,0.25); color:#fff; }
+  #exportStatus {
+    position:fixed; top:48px; right:16px; z-index:11; color:#ffcf8a;
+    font-family:Consolas,monospace; font-size:10.5px; max-width:220px; text-align:right;
+  }
+
+  /* memory core directory (left) */
+  #dirTab {
+    position:fixed; top:50%; left:0; transform:translateY(-50%);
+    background:rgba(40,4,4,0.85); border:1px solid rgba(255,90,60,0.4); border-left:none;
+    color:#ffb88a; font-family:Consolas,monospace; font-size:11px; letter-spacing:2px;
+    padding:14px 8px; border-radius:0 8px 8px 0; cursor:pointer; z-index:11;
+    writing-mode:vertical-rl; text-orientation:mixed;
+  }
+  #dirPanel {
+    position:fixed; top:0; left:0; height:100%; width:300px; max-width:82vw;
+    background:linear-gradient(195deg, rgba(18,0,0,0.96), rgba(46,2,2,0.92));
+    border-right:1px solid rgba(255,90,60,0.35);
+    box-shadow:10px 0 40px rgba(255,60,0,0.12);
+    transform:translateX(-100%); transition:transform 0.3s ease;
+    z-index:12; overflow-y:auto; padding:20px 0;
+  }
+  #dirPanel.open { transform:translateX(0); }
+  #dirHeader {
+    color:#ff8a4c; font-family:Consolas,monospace; font-size:13px; letter-spacing:2px;
+    padding:0 18px 10px 18px; margin-bottom:6px;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  #dirClose { color:#ff9999; font-size:20px; cursor:pointer; }
+  #dirSearch {
+    display:block; width:calc(100% - 36px); margin:0 18px 12px 18px;
+    background:rgba(0,0,0,0.35); border:1px solid rgba(255,140,80,0.3); border-radius:4px;
+    color:#ffe2c2; font-family:Consolas,monospace; font-size:12px; padding:8px 10px;
+  }
+  #dirMeta {
+    padding:0 18px 10px 18px; color:rgba(255,200,170,0.45); font-family:Consolas,monospace;
+    font-size:10.5px; border-bottom:1px solid rgba(255,90,60,0.25); margin-bottom:4px;
+  }
+  .dirRow {
+    padding:13px 18px; color:#ffd9c2; font-family:-apple-system,Segoe UI,sans-serif;
+    font-size:13px; cursor:pointer; border-bottom:1px solid rgba(255,90,60,0.08);
+  }
+  .dirRow .dirRowType {
+    display:block; font-family:Consolas,monospace; font-size:9.5px; letter-spacing:1px;
+    color:rgba(255,180,120,0.55); text-transform:uppercase; margin-top:2px;
+  }
+  .dirRow:active, .dirRow:hover { background:rgba(255,90,40,0.15); color:#fff; }
+
+  /* deep dive — full "memory chamber" view */
+  #deepView {
+    position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(circle at 50% 40%, rgba(60,5,5,0.92), rgba(3,0,0,0.97));
+    opacity:0; visibility:hidden; transition:opacity 0.3s ease;
+    padding:20px;
+  }
+  #deepView.open { opacity:1; visibility:visible; }
+  #deepInner {
+    width:640px; max-width:100%; max-height:84vh; overflow-y:auto;
+    background:linear-gradient(175deg, rgba(26,2,2,0.96), rgba(54,4,4,0.93));
+    border:1px solid rgba(255,110,60,0.4); border-radius:6px;
+    box-shadow:0 0 60px rgba(255,60,0,0.2), inset 0 0 40px rgba(255,40,0,0.05);
+    padding:30px 32px; position:relative; font-family:-apple-system,Segoe UI,sans-serif;
+  }
+  #deepClose {
+    position:absolute; top:14px; right:18px; background:none; border:none;
+    color:#ff9999; font-size:28px; cursor:pointer; line-height:1;
+  }
+  #deepKicker {
+    color:#ff8a4c; font-family:Consolas,monospace; font-size:11px; letter-spacing:3px;
+    text-transform:uppercase; margin-bottom:8px; opacity:0.85;
+  }
+  #deepTitle {
+    color:#ff6a4c; font-size:22px; font-weight:700; text-shadow:0 0 16px rgba(255,60,20,0.7);
+    margin-bottom:6px; padding-right:30px;
+  }
+  #deepMeta {
+    color:rgba(255,210,180,0.55); font-family:Consolas,monospace; font-size:11px;
+    margin-bottom:18px;
+  }
+  #deepLinks { margin-bottom:14px; font-family:Consolas,monospace; font-size:11px; }
+  #deepLinks span {
+    display:inline-block; background:rgba(255,140,60,0.12); border:1px solid rgba(255,140,80,0.3);
+    color:#ffb88a; padding:4px 9px; border-radius:3px; margin:2px 4px 2px 0; cursor:pointer;
+  }
+  #deepLinks span:hover { background:rgba(255,140,60,0.3); color:#fff; }
+  #deepTabs { display:flex; gap:8px; margin-bottom:14px; }
+  .deepTab {
+    background:rgba(255,255,255,0.04); border:1px solid rgba(255,140,80,0.3);
+    color:#ffb88a; font-family:Consolas,monospace; font-size:11px; letter-spacing:1.5px;
+    padding:8px 16px; border-radius:4px; cursor:pointer;
+  }
+  .deepTab.active { background:rgba(255,110,40,0.25); color:#fff; }
+  #deepRecord {
+    font-family:Consolas,"SF Mono",monospace; font-size:12.5px; line-height:1.7;
+    white-space:pre-wrap; color:#ffdfd0; margin:0;
+  }
+  #deepTextarea {
+    width:100%; min-height:260px; resize:vertical; background:rgba(0,0,0,0.35);
+    border:1px solid rgba(255,140,80,0.3); border-radius:4px; color:#ffe9da;
+    font-family:Consolas,"SF Mono",monospace; font-size:12.5px; line-height:1.6; padding:12px;
+  }
+  #deepEditRow { display:flex; align-items:center; gap:14px; margin-top:12px; }
+  #deepSave {
+    background:linear-gradient(160deg,#ff7a3c,#c8350f); border:none; color:#fff;
+    font-family:Consolas,monospace; font-size:12px; letter-spacing:1.5px;
+    padding:11px 20px; border-radius:5px; cursor:pointer;
+  }
+  #deepSave:disabled { opacity:0.4; cursor:not-allowed; }
+  #deepStatus { font-family:Consolas,monospace; font-size:11.5px; color:#ffcf8a; }
+
+  /* floating labels pinned to nodes in 3D */
+  #nodeLabels { position:fixed; inset:0; pointer-events:none; z-index:5; }
+  .nodeLabel {
+    position:absolute; transform:translate(-50%,-100%); white-space:nowrap;
+    color:#ffe2b0; font-family:Consolas,monospace; font-size:11px; letter-spacing:0.5px;
+    text-shadow:0 0 6px rgba(255,180,80,0.9), 0 0 2px #000; display:none;
+  }
+</style>
+</head>
+<body>
+<div id="fileWarning" style="display:none; position:fixed; top:0; left:0; right:0; z-index:60;
+  background:#3a0a0a; color:#ffd9b0; font-family:Consolas,monospace; font-size:12.5px;
+  text-align:center; padding:9px 12px; border-bottom:1px solid rgba(255,140,80,0.4);">
+  Live mode is off — you opened this file directly. Double-click <b>ParticleBrain.exe</b>
+  (or run <b>launch.bat</b>) instead to load and edit your real memory.
+</div>
+<script>
+  if (location.protocol === "file:") {
+    document.getElementById("fileWarning").style.display = "block";
+  }
+</script>
+<div id="title">Neural Particle Field</div>
+<div id="hint">drag to rotate &middot; pinch/scroll to zoom &middot; tap empty space to scatter/reform &middot; double-tap to pulse &middot; gold near the core = projects, gold near the base = standing rules</div>
+
+<div id="flash"></div>
+<div id="bootSeq"></div>
+
+<button id="exportBtn">EXPORT BRIEF</button>
+<div id="exportStatus"></div>
+
+<div id="dirTab">MEMORY&nbsp;CORES</div>
+<div id="dirPanel">
+  <div id="dirHeader"><span>MEMORY CORES</span><span id="dirClose">&times;</span></div>
+  <input id="dirSearch" placeholder="search memory..." autocomplete="off">
+  <div id="dirMeta"></div>
+  <div id="dirList"></div>
+</div>
+
+<div id="deepView">
+  <div id="deepInner">
+    <button id="deepClose">&times;</button>
+    <div id="deepKicker">Memory Chamber</div>
+    <div id="deepTitle"></div>
+    <div id="deepMeta"></div>
+    <div id="deepLinks"></div>
+    <div id="deepTabs">
+      <button class="deepTab active" data-tab="record">RECORD</button>
+      <button class="deepTab" data-tab="edit">EDIT</button>
+    </div>
+    <pre id="deepRecord"></pre>
+    <div id="deepEditWrap" style="display:none">
+      <textarea id="deepTextarea" spellcheck="false"></textarea>
+      <div id="deepEditRow">
+        <button id="deepSave">SAVE TO MEMORY</button>
+        <span id="deepStatus"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="nodeLabels"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { ImprovedNoise } from "three/addons/math/ImprovedNoise.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
+
+const noise = new ImprovedNoise();
+
+// ---------------------------------------------------------------------------
+// boot sequence (Stark-HUD flavor; last line reflects the real memory count
+// once it has loaded, which is almost always already true by the time it
+// prints since the fetch resolves in well under a second on localhost)
+// ---------------------------------------------------------------------------
+{
+  const lines = [
+    "INITIALIZING NEURAL INTERFACE...",
+    "MAPPING CORTICAL PARTICLE FIELD...",
+    () => `MEMORY CORES: ${allMemories.length || "..."} ONLINE`,
+    "TOUCH INTERFACE: READY",
+  ];
+  const el = document.getElementById("bootSeq");
+  let li = 0;
+  function nextLine() {
+    if (li < lines.length) {
+      const l = lines[li];
+      el.textContent += (li ? "\n" : "") + (typeof l === "function" ? l() : l);
+      li++;
+      setTimeout(nextLine, 420);
+    } else {
+      setTimeout(() => { el.style.opacity = "0"; }, 900);
+    }
+  }
+  nextLine();
+}
+
+// ---------------------------------------------------------------------------
+// scene / camera / renderer
+// ---------------------------------------------------------------------------
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x050000, 0.011);
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 1000);
+camera.position.set(0, 3, 30);
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.minDistance = 13;
+controls.maxDistance = 70;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.1;
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+controls.addEventListener("start", () => { controls.autoRotate = false; flying = false; });
+
+// ---------------------------------------------------------------------------
+// soft circular glow texture (round orbs instead of PointsMaterial's
+// default square sprites)
+// ---------------------------------------------------------------------------
+function makeOrbTexture() {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.25, "rgba(255,255,255,0.95)");
+  g.addColorStop(0.55, "rgba(255,255,255,0.3)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+const orbTexture = makeOrbTexture();
+
+// ---------------------------------------------------------------------------
+// background starfield
+// ---------------------------------------------------------------------------
+{
+  const starCount = 500;
+  const starPos = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const r = 60 + Math.random() * 140;
+    const theta = Math.acos(2 * Math.random() - 1);
+    const phi = Math.random() * Math.PI * 2;
+    starPos[i * 3] = r * Math.sin(theta) * Math.cos(phi);
+    starPos[i * 3 + 1] = r * Math.cos(theta);
+    starPos[i * 3 + 2] = r * Math.sin(theta) * Math.sin(phi);
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+  const starMat = new THREE.PointsMaterial({ map: orbTexture, color: 0x553333, size: 0.5, transparent: true, opacity: 0.4 });
+  scene.add(new THREE.Points(starGeo, starMat));
+}
+
+// ---------------------------------------------------------------------------
+// holographic dressing: base ring + containment shell
+// ---------------------------------------------------------------------------
+const ringGroup = new THREE.Group();
+{
+  const ring1 = new THREE.Mesh(
+    new THREE.RingGeometry(9.6, 10, 80),
+    new THREE.MeshBasicMaterial({ color: 0xff8c42, transparent: true, opacity: 0.3, side: THREE.DoubleSide })
+  );
+  ring1.rotation.x = -Math.PI / 2;
+  ring1.position.y = -9.2;
+  const ring2 = new THREE.Mesh(
+    new THREE.RingGeometry(11.2, 11.5, 80),
+    new THREE.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: 0.18, side: THREE.DoubleSide })
+  );
+  ring2.rotation.x = -Math.PI / 2;
+  ring2.position.y = -9.2;
+  ringGroup.add(ring1, ring2);
+  scene.add(ringGroup);
+}
+const shell = new THREE.Mesh(
+  new THREE.IcosahedronGeometry(11.5, 1),
+  new THREE.MeshBasicMaterial({ color: 0xaa3333, wireframe: true, transparent: true, opacity: 0.1 })
+);
+scene.add(shell);
+
+// ---------------------------------------------------------------------------
+// brain point-cloud generation
+//   index ranges: [0, MAIN) cerebral cortex, [MAIN, MAIN+CEREBELLUM)
+//   cerebellum, [MAIN+CEREBELLUM, COUNT) brainstem — memory nodes are
+//   pinned onto these same ranges so "type" maps to an actual brain region.
+// ---------------------------------------------------------------------------
+const COUNT = 11000;
+const MAIN = Math.floor(COUNT * 0.82);
+const CEREBELLUM = Math.floor(COUNT * 0.12);
+const STEM = COUNT - MAIN - CEREBELLUM;
+
+const targets = new Float32Array(COUNT * 3);
+const scatter = new Float32Array(COUNT * 3);
+const colors = new Float32Array(COUNT * 3);
+const jitterPhase = new Float32Array(COUNT);
+const jitterAmp = new Float32Array(COUNT);
+
+const colorDeep = new THREE.Color(0x190000);
+const colorMid = new THREE.Color(0x7a0000);
+const colorHigh = new THREE.Color(0xd81414);
+const colorGlint = new THREE.Color(0xff5050);
+
+function fibonacciDir(i, n) {
+  const y = 1 - (i / (n - 1)) * 2;
+  const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const theta = golden * i;
+  const x = Math.cos(theta) * radiusAtY;
+  const z = Math.sin(theta) * radiusAtY;
+  return [x, y, z];
+}
+
+let idx = 0;
+
+for (let i = 0; i < MAIN; i++, idx++) {
+  const [x, y, z] = fibonacciDir(i, MAIN);
+  let bx = x * 6.8, by = y * 6.0, bz = z * 8.6;
+
+  const n1 = noise.noise(x * 2.1 + 7.3, y * 2.1 + 3.1, z * 2.1 + 11.7);
+  const n2 = noise.noise(x * 5.0 + 1.1, y * 5.0 + 9.4, z * 5.0 + 4.6) * 0.5;
+  const n3 = noise.noise(x * 9.5 + 2.4, y * 9.5 + 5.8, z * 9.5 + 8.2) * 0.25;
+  const bump = (n1 + n2 + n3) / 1.75;
+  const radiusScale = 1 + bump * 0.17;
+  bx *= radiusScale; by *= radiusScale; bz *= radiusScale;
+
+  if (by < -2.5) by = -2.5 + (by + 2.5) * 0.55;
+  if (by > -1) {
+    const fissure = Math.exp(-(bx * bx) / (2 * 0.95 * 0.95));
+    by -= fissure * 1.7 * Math.min(1, (by + 1) / 4);
+  }
+
+  targets[idx * 3] = bx; targets[idx * 3 + 1] = by; targets[idx * 3 + 2] = bz;
+
+  const h = THREE.MathUtils.clamp((by + 6) / 12, 0, 1);
+  const c = new THREE.Color();
+  if (h < 0.5) c.lerpColors(colorDeep, colorMid, h * 2);
+  else c.lerpColors(colorMid, colorHigh, (h - 0.5) * 2);
+  if (bump > 0.45) c.lerp(colorGlint, (bump - 0.45) * 0.9);
+
+  colors[idx * 3] = c.r; colors[idx * 3 + 1] = c.g; colors[idx * 3 + 2] = c.b;
+}
+
+for (let i = 0; i < CEREBELLUM; i++, idx++) {
+  const [x, y, z] = fibonacciDir(i, CEREBELLUM);
+  const n1 = noise.noise(x * 6 + 4, y * 6 + 8, z * 6 + 2);
+  const n2 = noise.noise(x * 12 + 9, y * 12 + 1, z * 12 + 5) * 0.5;
+  const bump = (n1 + n2) / 1.5;
+  const r = 2.5 * (1 + bump * 0.22);
+  const bx = x * r * 0.95, by = y * r * 0.75 - 3.6, bz = z * r * 0.85 - 6.4;
+
+  targets[idx * 3] = bx; targets[idx * 3 + 1] = by; targets[idx * 3 + 2] = bz;
+  const c = new THREE.Color().lerpColors(colorDeep, colorMid, 0.4 + bump * 0.3);
+  colors[idx * 3] = c.r; colors[idx * 3 + 1] = c.g; colors[idx * 3 + 2] = c.b;
+}
+
+for (let i = 0; i < STEM; i++, idx++) {
+  const t = i / STEM;
+  const ang = Math.random() * Math.PI * 2;
+  const rad = 0.55 * (1 - t * 0.3) * Math.random();
+  const bx = Math.cos(ang) * rad, by = -3.2 - t * 5.5, bz = -2.6 + Math.sin(ang) * rad * 0.6;
+
+  targets[idx * 3] = bx; targets[idx * 3 + 1] = by; targets[idx * 3 + 2] = bz;
+  const c = new THREE.Color().lerpColors(colorDeep, colorMid, 0.25);
+  colors[idx * 3] = c.r; colors[idx * 3 + 1] = c.g; colors[idx * 3 + 2] = c.b;
+}
+
+for (let i = 0; i < COUNT; i++) {
+  const theta = Math.acos(2 * Math.random() - 1);
+  const phi = Math.random() * Math.PI * 2;
+  const r = 14 + Math.random() * 22;
+  scatter[i * 3] = r * Math.sin(theta) * Math.cos(phi);
+  scatter[i * 3 + 1] = r * Math.cos(theta);
+  scatter[i * 3 + 2] = r * Math.sin(theta) * Math.sin(phi);
+
+  jitterPhase[i] = Math.random() * Math.PI * 2;
+  jitterAmp[i] = 0.015 + Math.random() * 0.03;
+}
+
+const positions = new Float32Array(scatter);
+const velocities = new Float32Array(COUNT * 3);
+
+const geometry = new THREE.BufferGeometry();
+geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+
+const material = new THREE.PointsMaterial({
+  size: 0.3,
+  map: orbTexture,
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.85,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  sizeAttenuation: true,
+});
+
+const brainPoints = new THREE.Points(geometry, material);
+
+const brainGroup = new THREE.Group();
+brainGroup.add(brainPoints);
+scene.add(brainGroup);
+
+// ---------------------------------------------------------------------------
+// LIVE MEMORY DATA — fetched from the local server, which scans this
+// machine's actual ~/.claude/projects/**/memory/*.md files. No personal
+// data is hardcoded here; if the server isn't reachable (page opened
+// without launch.bat), a small generic demo set is shown instead.
+// ---------------------------------------------------------------------------
+const DEMO_MEMORIES = [
+  { id: null, title: "Welcome", type: "project", body:
+`This is a live preview of the Particle Brain memory visualizer.
+No local server is reachable right now, so you're seeing demo
+content instead of a real Claude Code memory bank.
+
+Run "launch.bat" (Windows) from this folder instead of opening
+index.html directly — it starts a small local server, finds your
+own ~/.claude/projects/**/memory/*.md files automatically, and
+rebuilds this brain out of YOUR real memory.`, daysAgo: 0, links: [] },
+  { id: null, title: "How This Works", type: "project", body:
+`Every memory note Claude Code has saved about you becomes one
+glowing node in this brain. Projects cluster in the main mass,
+standing behavior rules sit deeper near the base — like instinct
+vs. deliberate thought.
+
+Related memories that mention each other get a faint connecting
+thread between them, automatically detected — no manual setup.`, daysAgo: 2, links: [] },
+  { id: null, title: "Edit Behavior Live", type: "feedback", body:
+`Open any node's Memory Chamber and switch to the EDIT tab to
+rewrite a memory in place. Press save and it's written straight
+back to the real .md file on disk — this is a genuine two-way
+window into Claude's memory, not just a viewer.`, daysAgo: 1, links: [] },
+];
+
+let allMemories = [];      // everything the server found (used for export)
+let shownMemories = [];    // capped + sorted subset actually rendered as nodes
+const MAX_NODES = 40;
+
+async function loadMemories() {
+  try {
+    const res = await fetch("/api/memories");
+    const data = await res.json();
+    allMemories = data.memories && data.memories.length ? data.memories : DEMO_MEMORIES;
+  } catch {
+    allMemories = DEMO_MEMORIES;
+  }
+  shownMemories = allMemories
+    .slice()
+    .sort((a, b) => a.daysAgo - b.daysAgo)
+    .slice(0, MAX_NODES);
+  initMemoryNodes();
+}
+loadMemories();
+
+// ---------------------------------------------------------------------------
+// memory nodes — built once data has loaded. Region placement: "feedback"
+// type lands in the cerebellum range (instinct/base), everything else in
+// the main cerebral range (deliberate thought/active projects).
+// ---------------------------------------------------------------------------
+let nodeIndices = [];
+let nodePositions = new Float32Array(0);
+let nodeGeometry, nodeMaterial, nodeMarkers;
+let linkGeometry, linkLines, linkPairs = [];
+let nodeHighlight = [];
+let nodeBaseColor = [];
+
+function freshness(daysAgo) {
+  return THREE.MathUtils.clamp(1 - daysAgo / 45, 0.18, 1);
+}
+
+function initMemoryNodes() {
+  const n = shownMemories.length;
+  if (n === 0) return;
+
+  const idToShown = new Map(shownMemories.map((m, i) => [m.id, i]));
+  const feedbackSeq = [];
+  const mainSeq = [];
+  shownMemories.forEach((m, i) => (m.type === "feedback" ? feedbackSeq : mainSeq).push(i));
+
+  nodeIndices = new Array(n);
+  const mainStep = Math.max(1, Math.floor(MAIN / Math.max(1, mainSeq.length)));
+  mainSeq.forEach((shownIdx, seq) => {
+    nodeIndices[shownIdx] = Math.min(MAIN - 1, seq * mainStep + Math.floor(mainStep / 2));
+  });
+  const fbStep = Math.max(1, Math.floor(CEREBELLUM / Math.max(1, feedbackSeq.length)));
+  feedbackSeq.forEach((shownIdx, seq) => {
+    nodeIndices[shownIdx] = MAIN + Math.min(CEREBELLUM - 1, seq * fbStep + Math.floor(fbStep / 2));
+  });
+
+  nodePositions = new Float32Array(n * 3);
+  nodeGeometry = new THREE.BufferGeometry();
+  nodeGeometry.setAttribute("position", new THREE.BufferAttribute(nodePositions, 3));
+  const nodeColorAttr = new Float32Array(n * 3);
+  nodeGeometry.setAttribute("color", new THREE.BufferAttribute(nodeColorAttr, 3));
+
+  nodeBaseColor = shownMemories.map((m) => {
+    const f = freshness(m.daysAgo);
+    return new THREE.Color(0x7a5526).lerp(new THREE.Color(0xffd27a), f);
+  });
+  nodeHighlight = new Array(n).fill(1);
+
+  nodeMaterial = new THREE.PointsMaterial({
+    size: 2.4,
+    map: orbTexture,
+    vertexColors: true,
+    transparent: true,
+    opacity: 1,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true,
+  });
+  nodeMarkers = new THREE.Points(nodeGeometry, nodeMaterial);
+  brainGroup.add(nodeMarkers);
+
+  // auto-detected relationships -> glowing connection threads
+  const seen = new Set();
+  linkPairs = [];
+  shownMemories.forEach((m, i) => {
+    (m.links || []).forEach((otherId) => {
+      const j = idToShown.get(otherId);
+      if (j === undefined || j === i) return;
+      const key = i < j ? `${i}-${j}` : `${j}-${i}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      linkPairs.push([i, j]);
+    });
+  });
+  if (linkPairs.length) {
+    const linkPos = new Float32Array(linkPairs.length * 2 * 3);
+    linkGeometry = new THREE.BufferGeometry();
+    linkGeometry.setAttribute("position", new THREE.BufferAttribute(linkPos, 3));
+    const linkMat = new THREE.LineBasicMaterial({
+      color: 0xff9a52, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending,
+    });
+    linkLines = new THREE.LineSegments(linkGeometry, linkMat);
+    brainGroup.add(linkLines);
+  }
+
+  // floating DOM labels, one per shown node
+  labelEls.forEach((el) => el.remove());
+  labelEls = shownMemories.map((m) => {
+    const el = document.createElement("div");
+    el.className = "nodeLabel";
+    el.textContent = m.title;
+    labelContainer.appendChild(el);
+    return el;
+  });
+
+  buildDirectory();
+}
+
+// ---------------------------------------------------------------------------
+// memory core directory (left panel) + search/highlight
+// ---------------------------------------------------------------------------
+const labelContainer = document.getElementById("nodeLabels");
+let labelEls = [];
+
+const dirList = document.getElementById("dirList");
+const dirMeta = document.getElementById("dirMeta");
+const dirSearch = document.getElementById("dirSearch");
+let dirRowEls = [];
+
+function buildDirectory() {
+  dirList.innerHTML = "";
+  dirMeta.textContent = `${shownMemories.length} of ${allMemories.length} memories shown`;
+  dirRowEls = shownMemories.map((m, i) => {
+    const row = document.createElement("div");
+    row.className = "dirRow";
+    row.appendChild(document.createTextNode(m.title));
+    const typeTag = document.createElement("span");
+    typeTag.className = "dirRowType";
+    typeTag.textContent = m.type;
+    row.appendChild(typeTag);
+    row.addEventListener("click", () => {
+      closeDir();
+      flyToNode(i);
+      openDeep(i);
+    });
+    dirList.appendChild(row);
+    return row;
+  });
+}
+
+function applySearch(q) {
+  q = q.trim().toLowerCase();
+  shownMemories.forEach((m, i) => {
+    const hay = (m.title + " " + m.body).toLowerCase();
+    const match = !q || hay.includes(q);
+    if (dirRowEls[i]) dirRowEls[i].style.display = match ? "block" : "none";
+    nodeHighlight[i] = match ? 1 : 0.12;
+  });
+}
+dirSearch.addEventListener("input", () => applySearch(dirSearch.value));
+dirSearch.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const q = dirSearch.value.trim().toLowerCase();
+  if (!q) return;
+  const idx = shownMemories.findIndex((m) => (m.title + " " + m.body).toLowerCase().includes(q));
+  if (idx >= 0) { closeDir(); flyToNode(idx); openDeep(idx); }
+});
+
+const dirTab = document.getElementById("dirTab");
+const dirPanel = document.getElementById("dirPanel");
+const dirClose = document.getElementById("dirClose");
+function openDir() { dirPanel.classList.add("open"); }
+function closeDir() { dirPanel.classList.remove("open"); }
+dirTab.addEventListener("click", openDir);
+dirClose.addEventListener("click", closeDir);
+
+// ---------------------------------------------------------------------------
+// deep dive — "memory chamber" full view, with live read + edit against the
+// real .md files when launched via launch.bat (server.py).
+// ---------------------------------------------------------------------------
+const deepView = document.getElementById("deepView");
+const deepTitle = document.getElementById("deepTitle");
+const deepMeta = document.getElementById("deepMeta");
+const deepLinks = document.getElementById("deepLinks");
+const deepRecord = document.getElementById("deepRecord");
+const deepTextarea = document.getElementById("deepTextarea");
+const deepEditWrap = document.getElementById("deepEditWrap");
+const deepStatus = document.getElementById("deepStatus");
+const deepSaveBtn = document.getElementById("deepSave");
+const deepTabs = document.querySelectorAll(".deepTab");
+document.getElementById("deepClose").addEventListener("click", closeDeep);
+
+let deepOpen = false;
+let currentNodeIndex = -1;
+
+function setDeepTab(tab) {
+  deepTabs.forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  deepRecord.style.display = tab === "record" ? "block" : "none";
+  deepEditWrap.style.display = tab === "edit" ? "block" : "none";
+  if (tab === "edit") deepTextarea.value = deepRecord.textContent;
+}
+deepTabs.forEach((b) => b.addEventListener("click", () => setDeepTab(b.dataset.tab)));
+
+function openDeep(i) {
+  currentNodeIndex = i;
+  const m = shownMemories[i];
+  deepTitle.textContent = m.title;
+  deepRecord.textContent = m.body;
+  deepMeta.textContent = m.id
+    ? `${m.type} · ${m.daysAgo < 1 ? "updated today" : `updated ${Math.round(m.daysAgo)}d ago`} · no raw conversation transcript is stored, only this saved note`
+    : "demo entry · not file-backed · run launch.bat to load your real memory";
+  deepStatus.textContent = "";
+  deepSaveBtn.disabled = !m.id;
+  setDeepTab("record");
+
+  const idToShown = new Map(shownMemories.map((mm, idx) => [mm.id, idx]));
+  deepLinks.innerHTML = "";
+  (m.links || []).forEach((otherId) => {
+    const j = idToShown.get(otherId);
+    if (j === undefined) return;
+    const tag = document.createElement("span");
+    tag.textContent = "→ " + shownMemories[j].title;
+    tag.addEventListener("click", () => { flyToNode(j); openDeep(j); });
+    deepLinks.appendChild(tag);
+  });
+
+  deepView.classList.add("open");
+  deepOpen = true;
+
+  if (m.id) {
+    fetch("/api/memories")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data) return;
+        const fresh = data.memories.find((x) => x.id === m.id);
+        if (fresh && currentNodeIndex === i) {
+          m.body = fresh.body;
+          deepRecord.textContent = fresh.body;
+          deepTextarea.value = fresh.body;
+        }
+      })
+      .catch(() => { deepStatus.textContent = "offline mode — open via launch.bat for live editing"; });
+  }
+}
+function closeDeep() {
+  deepView.classList.remove("open");
+  deepOpen = false;
+}
+
+deepSaveBtn.addEventListener("click", () => {
+  const m = shownMemories[currentNodeIndex];
+  if (!m || !m.id) return;
+  deepStatus.textContent = "saving...";
+  fetch("/api/memory/save", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: m.id, body: deepTextarea.value }),
+  })
+    .then((r) => r.json())
+    .then((res) => {
+      if (res.ok) {
+        m.body = deepTextarea.value;
+        deepRecord.textContent = m.body;
+        deepStatus.textContent = "saved to " + m.id;
+        setTimeout(() => { deepStatus.textContent = ""; }, 3000);
+      } else {
+        deepStatus.textContent = "error: " + (res.error || "unknown");
+      }
+    })
+    .catch(() => {
+      deepStatus.textContent = "no server reachable — run launch.bat for live editing";
+    });
+});
+
+// ---------------------------------------------------------------------------
+// context export — compiles every memory into one markdown brief, ready to
+// paste into a fresh Claude session to restore context after a /clear.
+// ---------------------------------------------------------------------------
+const exportBtn = document.getElementById("exportBtn");
+const exportStatus = document.getElementById("exportStatus");
+exportBtn.addEventListener("click", () => {
+  const source = allMemories.length ? allMemories : shownMemories;
+  const lines = [
+    "# Claude Context Brief",
+    `_Exported from the Particle Brain memory visualizer — ${source.length} memories._`,
+    "",
+  ];
+  source
+    .slice()
+    .sort((a, b) => (a.type === b.type ? 0 : a.type === "feedback" ? -1 : 1))
+    .forEach((m) => lines.push(`## ${m.title}`, m.body, ""));
+  const text = lines.join("\n");
+
+  const blob = new Blob([text], { type: "text/markdown" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "claude-context-brief.md";
+  a.click();
+  URL.revokeObjectURL(url);
+
+  navigator.clipboard?.writeText(text).catch(() => {});
+  exportStatus.textContent = "downloaded + copied — paste into a new Claude session";
+  setTimeout(() => { exportStatus.textContent = ""; }, 4000);
+});
+
+// ---------------------------------------------------------------------------
+// post-processing: bloom (half-res, perf) + FXAA (cheap, crisper edges)
+// ---------------------------------------------------------------------------
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(innerWidth / 2, innerHeight / 2),
+  0.8, 0.4, 0.18
+);
+composer.addPass(bloomPass);
+const fxaaPass = new ShaderPass(FXAAShader);
+fxaaPass.material.uniforms["resolution"].value.set(
+  1 / (innerWidth * renderer.getPixelRatio()),
+  1 / (innerHeight * renderer.getPixelRatio())
+);
+composer.addPass(fxaaPass);
+
+// ---------------------------------------------------------------------------
+// click/tap-to-inspect: screen-space proximity to each node's projected
+// position — more forgiving than 3D point raycasting, especially on touch.
+// ---------------------------------------------------------------------------
+const HIT_RADIUS_PX = 46;
+const _hitV = new THREE.Vector3();
+
+function tryInspect(clientX, clientY) {
+  if (!nodeIndices.length) return false;
+  let best = -1;
+  let bestDist = Infinity;
+  for (let i = 0; i < nodeIndices.length; i++) {
+    const ix = i * 3;
+    _hitV.set(nodePositions[ix], nodePositions[ix + 1], nodePositions[ix + 2]);
+    _hitV.applyMatrix4(brainGroup.matrixWorld);
+    _hitV.project(camera);
+    if (_hitV.z > 1 || _hitV.z < -1) continue;
+    const sx = (_hitV.x * 0.5 + 0.5) * innerWidth;
+    const sy = (-_hitV.y * 0.5 + 0.5) * innerHeight;
+    const d = Math.hypot(sx - clientX, sy - clientY);
+    if (d < bestDist) { bestDist = d; best = i; }
+  }
+  if (best >= 0 && bestDist < HIT_RADIUS_PX) {
+    flyToNode(best);
+    openDeep(best);
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// camera "fly to node" — smooth incremental lerp, no tween library needed
+// ---------------------------------------------------------------------------
+let flying = false;
+let flyTargetPos = new THREE.Vector3();
+let flyLookAt = new THREE.Vector3();
+function flyToNode(i) {
+  const ix = i * 3;
+  const local = new THREE.Vector3(nodePositions[ix], nodePositions[ix + 1], nodePositions[ix + 2]);
+  const world = local.clone().applyMatrix4(brainGroup.matrixWorld);
+  flyLookAt.copy(world);
+  flyTargetPos.copy(world).normalize().multiplyScalar(23);
+  flying = true;
+  controls.autoRotate = false;
+}
+
+// ---------------------------------------------------------------------------
+// state machine: scattered <-> formed (manual only — no auto-cycling)
+// ---------------------------------------------------------------------------
+let formed = false;
+function toggleForm() { formed = !formed; }
+setTimeout(toggleForm, 900); // first "collision into a brain" shortly after load
+
+const flashEl = document.getElementById("flash");
+function pulse() {
+  flashEl.style.transition = "none";
+  flashEl.style.opacity = "0.85";
+  requestAnimationFrame(() => {
+    flashEl.style.transition = "opacity 0.6s ease";
+    flashEl.style.opacity = "0";
+  });
+  toggleForm();
+  setTimeout(toggleForm, 320);
+}
+
+let downPos = null;
+let lastTapTime = 0;
+renderer.domElement.addEventListener("pointerdown", (e) => {
+  downPos = [e.clientX, e.clientY];
+});
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!downPos) return;
+  const dx = e.clientX - downPos[0];
+  const dy = e.clientY - downPos[1];
+  downPos = null;
+  if (Math.sqrt(dx * dx + dy * dy) >= 8) return; // was a drag, not a tap
+
+  const now = performance.now();
+  const isDoubleTap = now - lastTapTime < 320;
+  lastTapTime = now;
+  if (isDoubleTap) { pulse(); return; }
+
+  if (tryInspect(e.clientX, e.clientY)) return;
+  if (deepOpen) { closeDeep(); return; }
+  toggleForm();
+});
+
+// ---------------------------------------------------------------------------
+// per-frame label projection
+// ---------------------------------------------------------------------------
+const _v = new THREE.Vector3();
+function updateLabels() {
+  if (!labelEls.length) return;
+  const dist = controls.getDistance();
+  const visible = dist < 36 && !deepOpen;
+  for (let i = 0; i < labelEls.length; i++) {
+    if (!visible) { labelEls[i].style.display = "none"; continue; }
+    const ix = i * 3;
+    _v.set(nodePositions[ix], nodePositions[ix + 1], nodePositions[ix + 2]);
+    _v.applyMatrix4(brainGroup.matrixWorld);
+    _v.project(camera);
+    if (_v.z > 1 || _v.z < -1) { labelEls[i].style.display = "none"; continue; }
+    labelEls[i].style.display = "block";
+    labelEls[i].style.left = ((_v.x * 0.5 + 0.5) * innerWidth) + "px";
+    labelEls[i].style.top = ((-_v.y * 0.5 + 0.5) * innerHeight - 16) + "px";
+  }
+}
+
+const clock = new THREE.Clock();
+const SPRING_K = 0.05;
+const DAMPING = 0.82;
+
+function animate() {
+  requestAnimationFrame(animate);
+  clock.getDelta();
+  const t = clock.elapsedTime;
+
+  const targetSet = formed ? targets : scatter;
+  const posAttr = geometry.attributes.position.array;
+
+  for (let i = 0; i < COUNT; i++) {
+    const ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
+    const floatOffset = Math.sin(t * 0.35 + jitterPhase[i]) * jitterAmp[i];
+
+    const tx = targetSet[ix] + floatOffset;
+    const ty = targetSet[iy] + Math.cos(t * 0.3 + jitterPhase[i]) * jitterAmp[i];
+    const tz = targetSet[iz] + floatOffset * 0.6;
+
+    const ax = (tx - posAttr[ix]) * SPRING_K;
+    const ay = (ty - posAttr[iy]) * SPRING_K;
+    const az = (tz - posAttr[iz]) * SPRING_K;
+
+    velocities[ix] = (velocities[ix] + ax) * DAMPING;
+    velocities[iy] = (velocities[iy] + ay) * DAMPING;
+    velocities[iz] = (velocities[iz] + az) * DAMPING;
+
+    posAttr[ix] += velocities[ix];
+    posAttr[iy] += velocities[iy];
+    posAttr[iz] += velocities[iz];
+  }
+  geometry.attributes.position.needsUpdate = true;
+
+  if (nodeIndices.length) {
+    const nodePosAttr = nodeGeometry.attributes.position.array;
+    const nodeColorAttr = nodeGeometry.attributes.color.array;
+    for (let i = 0; i < nodeIndices.length; i++) {
+      const mainIdx = nodeIndices[i];
+      nodePosAttr[i * 3] = posAttr[mainIdx * 3];
+      nodePosAttr[i * 3 + 1] = posAttr[mainIdx * 3 + 1];
+      nodePosAttr[i * 3 + 2] = posAttr[mainIdx * 3 + 2];
+
+      const hl = 0.22 + 0.78 * nodeHighlight[i];
+      nodeColorAttr[i * 3] = nodeBaseColor[i].r * hl;
+      nodeColorAttr[i * 3 + 1] = nodeBaseColor[i].g * hl;
+      nodeColorAttr[i * 3 + 2] = nodeBaseColor[i].b * hl;
+    }
+    nodeGeometry.attributes.position.needsUpdate = true;
+    nodeGeometry.attributes.color.needsUpdate = true;
+    nodeMaterial.size = 2.3 + 0.6 * Math.sin(t * 2.2);
+
+    if (linkLines) {
+      const linkPos = linkGeometry.attributes.position.array;
+      linkPairs.forEach(([i, j], k) => {
+        linkPos[k * 6] = nodePosAttr[i * 3];
+        linkPos[k * 6 + 1] = nodePosAttr[i * 3 + 1];
+        linkPos[k * 6 + 2] = nodePosAttr[i * 3 + 2];
+        linkPos[k * 6 + 3] = nodePosAttr[j * 3];
+        linkPos[k * 6 + 4] = nodePosAttr[j * 3 + 1];
+        linkPos[k * 6 + 5] = nodePosAttr[j * 3 + 2];
+      });
+      linkGeometry.attributes.position.needsUpdate = true;
+    }
+  }
+
+  const breathe = 1 + 0.012 * Math.sin(t * 0.25);
+  brainGroup.scale.setScalar(breathe);
+  if (!flying) brainGroup.rotation.y += formed ? 0.0014 : 0.0022;
+
+  ringGroup.rotation.z += 0.0011;
+  shell.rotation.y += 0.0009;
+  shell.rotation.x += 0.0003;
+
+  brainGroup.updateMatrixWorld(true);
+
+  if (flying) {
+    camera.position.lerp(flyTargetPos, 0.06);
+    controls.target.lerp(flyLookAt, 0.06);
+    if (camera.position.distanceTo(flyTargetPos) < 0.3) flying = false;
+  }
+
+  updateLabels();
+  controls.update();
+  composer.render();
+}
+animate();
+
+window.addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+  bloomPass.setSize(innerWidth / 2, innerHeight / 2);
+  fxaaPass.material.uniforms["resolution"].value.set(
+    1 / (innerWidth * renderer.getPixelRatio()),
+    1 / (innerHeight * renderer.getPixelRatio())
+  );
+});
+</script>
+</body>
+</html>

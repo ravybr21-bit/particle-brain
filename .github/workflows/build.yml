@@ -1,0 +1,49 @@
+name: Build Particle Brain
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller
+      - run: pyinstaller --onefile --noconsole --name ParticleBrain --add-data "index.html;." server.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ParticleBrain-windows
+          path: dist/ParticleBrain.exe
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller
+      - run: pyinstaller --onefile --windowed --name ParticleBrain --add-data "index.html:." server.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ParticleBrain-mac
+          path: dist/ParticleBrain.app
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller
+      - run: pyinstaller --onefile --name ParticleBrain --add-data "index.html:." server.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ParticleBrain-linux
+          path: dist/ParticleBrain

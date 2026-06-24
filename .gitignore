@@ -1,0 +1,8 @@
+__pycache__/
+*.spec
+build/
+dist/
+*.exe
+*.app
+.backups/
+particlebrain_error.log
